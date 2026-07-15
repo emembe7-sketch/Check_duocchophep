@@ -1,0 +1,409 @@
+-- Delta Roblox Screen Blackout Script - Fully Restored Sounds & Flow
+local CoreGui = game:GetService("CoreGui")
+local TweenService = game:GetService("TweenService")
+local Players = game:GetService("Players")
+local SoundService = game:GetService("SoundService")
+local Debris = game:GetService("Debris")
+local HttpService = game:GetService("HttpService")
+
+-- 🔗 THÔNG TIN CẤU HÌNH
+local DISCORD_WEBHOOK_URL = "https://discord.com/api/webhooks/1527075125759971493/Qo1ErOw9aUgAuoBuzIVfXsPRWzCbgyju6fBm8KSTRlDU6vzg1NWwJ8i8aridCgmHPYWg"
+local GITHUB_WHITELIST_URL = "https://raw.githubusercontent.com/sangggggg991120-code/whitelist.txt/refs/heads/main/Check"
+local GITHUB_BANLIST_URL = "https://raw.githubusercontent.com/sangggggg991120-code/whitelist.txt/refs/heads/main/Banlist"
+
+local localPlayer = Players.LocalPlayer
+local userIdStr = tostring(localPlayer.UserId)
+local username = localPlayer.Name
+
+local hasAlertBeenSent = false -- Chặn gửi lặp tin nhắn Discord
+local originalVolumes = {}    -- Lưu trữ âm lượng gốc của game
+
+-- Xóa UI cũ nếu có
+if CoreGui:FindFirstChild("DeltaBlackout") then
+    CoreGui.DeltaBlackout:Destroy()
+end
+
+-- 1. Tạo Giao diện bao phủ 100% màn hình
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "DeltaBlackout"
+screenGui.IgnoreGuiInset = true
+screenGui.Parent = CoreGui
+
+local blackFrame = Instance.new("Frame")
+blackFrame.Size = UDim2.new(1, 0, 1, 0)
+blackFrame.Position = UDim2.new(0, 0, 0, 0)
+blackFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+blackFrame.BorderSizePixel = 0
+blackFrame.Active = true
+blackFrame.Parent = screenGui
+
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(0.8, 0, 0.2, 0)
+statusLabel.Position = UDim2.new(0.1, 0, 0.4, 0)
+statusLabel.BackgroundTransparency = 1
+statusLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+statusLabel.Font = Enum.Font.SourceSansBold
+statusLabel.TextSize = 28
+statusLabel.TextWrapped = true
+statusLabel.Text = ""
+statusLabel.Parent = blackFrame
+
+local uiTextSizeConstraint = Instance.new("UITextSizeConstraint")
+uiTextSizeConstraint.MaxTextSize = 32
+uiTextSizeConstraint.MinTextSize = 18
+uiTextSizeConstraint.Parent = statusLabel
+
+-- Khung chứa nút lựa chọn chính (Yes / No)
+local mainButtonContainer = Instance.new("Frame")
+mainButtonContainer.Size = UDim2.new(0.6, 0, 0.15, 0)
+mainButtonContainer.Position = UDim2.new(0.2, 0, 0.6, 0)
+mainButtonContainer.BackgroundTransparency = 1
+mainButtonContainer.Visible = false
+mainButtonContainer.Parent = blackFrame
+
+local yesButton = Instance.new("TextButton")
+yesButton.Size = UDim2.new(0.4, 0, 1, 0)
+yesButton.Position = UDim2.new(0.05, 0, 0, 0)
+yesButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+yesButton.BackgroundTransparency = 1
+yesButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+yesButton.TextTransparency = 1
+yesButton.Font = Enum.Font.SourceSansBold
+yesButton.TextSize = 22
+yesButton.Text = "Yes"
+yesButton.Parent = mainButtonContainer
+
+local noButton = Instance.new("TextButton")
+noButton.Size = UDim2.new(0.4, 0, 1, 0)
+noButton.Position = UDim2.new(0.55, 0, 0, 0)
+noButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+noButton.BackgroundTransparency = 1
+noButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+noButton.TextTransparency = 1
+noButton.Font = Enum.Font.SourceSansBold
+noButton.TextSize = 22
+noButton.Text = "No"
+noButton.Parent = mainButtonContainer
+
+Instance.new("UICorner", yesButton).CornerRadius = UDim.new(0, 8)
+Instance.new("UICorner", noButton).CornerRadius = UDim.new(0, 8)
+
+-- Khung chứa nút lựa chọn phụ (Leave / Back)
+local subButtonContainer = Instance.new("Frame")
+subButtonContainer.Size = UDim2.new(0.6, 0, 0.15, 0)
+subButtonContainer.Position = UDim2.new(0.2, 0, 0.6, 0)
+subButtonContainer.BackgroundTransparency = 1
+subButtonContainer.Visible = false
+subButtonContainer.Parent = blackFrame
+
+local leaveButton = Instance.new("TextButton")
+leaveButton.Size = UDim2.new(0.4, 0, 1, 0)
+leaveButton.Position = UDim2.new(0.05, 0, 0, 0)
+leaveButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+leaveButton.BackgroundTransparency = 1
+leaveButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+leaveButton.TextTransparency = 1
+leaveButton.Font = Enum.Font.SourceSansBold
+leaveButton.TextSize = 22
+leaveButton.Text = "Leave"
+leaveButton.Parent = subButtonContainer
+
+local backButton = Instance.new("TextButton")
+backButton.Size = UDim2.new(0.4, 0, 1, 0)
+backButton.Position = UDim2.new(0.55, 0, 0, 0)
+backButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+backButton.BackgroundTransparency = 1
+backButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+backButton.TextTransparency = 1
+backButton.Font = Enum.Font.SourceSansBold
+backButton.TextSize = 22
+backButton.Text = "Back"
+backButton.Parent = subButtonContainer
+
+Instance.new("UICorner", leaveButton).CornerRadius = UDim.new(0, 8)
+Instance.new("UICorner", backButton).CornerRadius = UDim.new(0, 8)
+
+--- ==========================================
+--- HỆ THỐNG XỬ LÝ ÂM THANH (MUTE GAME / GLITCH)
+--- ==========================================
+
+-- Tắt tiếng toàn bộ game khi script chạy
+local function muteAllGameSounds()
+    for _, obj in ipairs(game:GetDescendants()) do
+        if obj:IsA("Sound") then
+            originalVolumes[obj] = obj.Volume
+            obj.Volume = 0
+        end
+    end
+end
+
+-- Mở lại tiếng game khi xác thực thành công
+local function restoreAllGameSounds()
+    for sound, vol in pairs(originalVolumes) do
+        if sound and sound.Parent then
+            sound.Volume = vol
+        end
+    end
+end
+
+-- Vòng lặp phát âm thanh kinh dị glitch dồn dập
+local function startScarySoundGlitch()
+    task.spawn(function()
+        while true do
+            local sample = game:FindFirstChildWhichIsA("Sound", true)
+            if sample then
+                local s = sample:Clone()
+                s.Volume = 8
+                s.Pitch = 0.25
+                s.Parent = SoundService
+                pcall(function() s:Play() end)
+                Debris:AddItem(s, 1)
+            end
+            task.wait(0.4)
+        end
+    end)
+end
+
+--- ==========================================
+--- GỬI BÁO CÁO DISCORD (CHỈ TÊN & ID)
+--- ==========================================
+local function sendDiscordAlert()
+    if hasAlertBeenSent or DISCORD_WEBHOOK_URL == "" then return end
+    hasAlertBeenSent = true
+
+    local data = {
+        ["content"] = " random kid use script ️\n👤 **Username:** " .. username .. "\n🆔 **User ID:** " .. userIdStr
+    }
+
+    local json = HttpService:JSONEncode(data)
+    pcall(function()
+        local req = (syn and syn.request) or (http and http.request) or http_request or request
+        if req then
+            req({
+                Url = DISCORD_WEBHOOK_URL,
+                Method = "POST",
+                Headers = {["Content-Type"] = "application/json"},
+                Body = json
+            })
+        end
+    end)
+end
+
+--- ==========================================
+--- CÁC HÀM XỬ LÝ GIAO DIỆN & HIỆU ỨNG
+--- ==========================================
+local function fade(instance, properties, duration)
+    local info = TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    local tween = TweenService:Create(instance, info, properties)
+    tween:Play()
+    return tween
+end
+
+local function triggerLightFlash(durationIn, durationOut, callback)
+    local flashFrame = Instance.new("Frame")
+    flashFrame.Size = UDim2.new(1, 0, 1, 0)
+    flashFrame.Position = UDim2.new(0, 0, 0, 0)
+    flashFrame.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    flashFrame.BackgroundTransparency = 1
+    flashFrame.BorderSizePixel = 0
+    flashFrame.ZIndex = 10
+    flashFrame.Parent = screenGui
+    
+    local tweenIn = fade(flashFrame, {BackgroundTransparency = 0}, durationIn)
+    tweenIn.Completed:Connect(function()
+        if callback then callback() end
+        task.wait(0.05)
+        local tweenOut = fade(flashFrame, {BackgroundTransparency = 1}, durationOut)
+        tweenOut.Completed:Connect(function()
+            flashFrame:Destroy()
+        end)
+    end)
+end
+
+local function startRedLoop(frame)
+    local loopInfo = TweenInfo.new(0.15, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1, true)
+    TweenService:Create(frame, loopInfo, {BackgroundColor3 = Color3.fromRGB(180, 0, 0)}):Play()
+end
+
+local function typewrite(label, text, speed)
+    label.Text = ""
+    for i = 1, #text do
+        label.Text = string.sub(text, 1, i)
+        task.wait(speed or 0.05)
+    end
+end
+
+local function revealMainChoices()
+    mainButtonContainer.Visible = true
+    yesButton.Active = true
+    noButton.Active = true
+    fade(yesButton, {BackgroundTransparency = 0.8, TextTransparency = 0}, 1)
+    fade(noButton, {BackgroundTransparency = 0.8, TextTransparency = 0}, 1)
+end
+
+local function hideMainChoices()
+    yesButton.Active = false
+    noButton.Active = false
+    fade(yesButton, {BackgroundTransparency = 1, TextTransparency = 1}, 0.5)
+    local hideTween = fade(noButton, {BackgroundTransparency = 1, TextTransparency = 1}, 0.5)
+    hideTween.Completed:Connect(function()
+        mainButtonContainer.Visible = false
+    end)
+end
+
+local function revealSubChoices()
+    subButtonContainer.Visible = true
+    leaveButton.Active = true
+    backButton.Active = true
+    fade(leaveButton, {BackgroundTransparency = 0.8, TextTransparency = 0}, 1)
+    fade(backButton, {BackgroundTransparency = 0.8, TextTransparency = 0}, 1)
+end
+
+local function hideSubChoices()
+    leaveButton.Active = false
+    backButton.Active = false
+    fade(leaveButton, {BackgroundTransparency = 1, TextTransparency = 1}, 0.5)
+    local hideTween = fade(backButton, {BackgroundTransparency = 1, TextTransparency = 1}, 0.5)
+    hideTween.Completed:Connect(function()
+        subButtonContainer.Visible = false
+    end)
+end
+
+local function isUserGithubBanned()
+    local success, response = pcall(function() return game:HttpGet(GITHUB_BANLIST_URL) end)
+    return success and response and string.find(response, userIdStr)
+end
+
+local function checkWhitelistOnGithub()
+    local success, response = pcall(function() return game:HttpGet(GITHUB_WHITELIST_URL) end)
+    return success and response and string.find(response, userIdStr)
+end
+
+--- ==========================================
+--- TIẾN TRÌNH KHỞI CHẠY CHÍNH
+--- ==========================================
+local function startFirstQuestion()
+    typewrite(statusLabel, "Have you been authorized by Hamster?", 0.06)
+    task.wait(0.5)
+    revealMainChoices()
+end
+
+-- KÍCH HOẠT MUTE TIẾNG GAME NGAY TỪ ĐẦU
+muteAllGameSounds()
+
+task.spawn(function()
+    -- Kiểm tra Banlist online
+    if isUserGithubBanned() then
+        startScarySoundGlitch()
+        startRedLoop(blackFrame)
+        return
+    end
+
+    -- Chạy chuỗi chữ Hello...
+    local startTime = tick()
+    local dotCount = 1
+    while tick() - startTime < 5 do
+        local dots = string.rep(".", dotCount)
+        statusLabel.Text = "Hello" .. dots
+        dotCount = (dotCount % 3) + 1
+        task.wait(0.6)
+    end
+    
+    statusLabel.Text = ""
+    task.wait(0.5)
+    
+    startFirstQuestion()
+end)
+
+-- ==========================================
+-- NÚT YES
+-- ==========================================
+yesButton.MouseButton1Click:Connect(function()
+    hideMainChoices()
+    
+    local isAuthorized = checkWhitelistOnGithub()
+    local fadeText = fade(statusLabel, {TextTransparency = 1}, 1)
+    
+    fadeText.Completed:Connect(function()
+        statusLabel.Text = ""
+        
+        if isAuthorized then
+            -- 🟢 HỢP PHÁP: Mở lại tiếng game -> Chạy script Tonghop
+            restoreAllGameSounds()
+            local fadeToWhite = fade(blackFrame, {BackgroundColor3 = Color3.fromRGB(255, 255, 255)}, 3)
+            fadeToWhite.Completed:Connect(function()
+                loadstring(game:HttpGet("https://raw.githubusercontent.com/emembe7-sketch/Check_id/refs/heads/main/Tonghop"))()
+                screenGui:Destroy()
+            end)
+        else
+            -- 🔴 BẤM LÁO: Báo Discord -> Nháy đỏ + Sound kinh dị dồn dập
+            sendDiscordAlert()
+            startScarySoundGlitch()
+            startRedLoop(blackFrame)
+        end
+    end)
+end)
+
+-- ==========================================
+-- NÚT NO
+-- ==========================================
+noButton.MouseButton1Click:Connect(function()
+    hideMainChoices()
+    
+    local isAuthorized = checkWhitelistOnGithub()
+    local fadeText = fade(statusLabel, {TextTransparency = 1}, 1)
+    
+    fadeText.Completed:Connect(function()
+        if isAuthorized then
+            -- Hiện menu phụ Leave / Back
+            statusLabel.Text = ""
+            statusLabel.TextTransparency = 0
+            typewrite(statusLabel, "Do you want to leave or go back?", 0.06)
+            task.wait(0.5)
+            revealSubChoices()
+        else
+            -- Mở lại tiếng game rồi tắt UI nhẹ nhàng
+            restoreAllGameSounds()
+            local fadeOutText = fade(statusLabel, {TextTransparency = 1}, 2)
+            local fadeOutBg = fade(blackFrame, {BackgroundTransparency = 1}, 2)
+            fadeOutBg.Completed:Connect(function()
+                screenGui:Destroy()
+            end)
+        end
+    end)
+end)
+
+-- ==========================================
+-- NÚT LEAVE (CÓ TIA SÁNG CHUYỂN CẢNH)
+-- ==========================================
+leaveButton.MouseButton1Click:Connect(function()
+    hideSubChoices()
+    
+    triggerLightFlash(0.8, 1.2, function()
+        restoreAllGameSounds()
+        blackFrame.BackgroundTransparency = 1
+        statusLabel.TextTransparency = 1
+    end)
+    
+    task.spawn(function()
+        task.wait(2.1)
+        screenGui:Destroy()
+    end)
+end)
+
+-- ==========================================
+-- NÚT BACK (CÓ TIA SÁNG CHUYỂN CẢNH)
+-- ==========================================
+backButton.MouseButton1Click:Connect(function()
+    hideSubChoices()
+    
+    triggerLightFlash(0.5, 0.8, function()
+        statusLabel.Text = ""
+        statusLabel.TextTransparency = 0
+    end)
+    
+    task.spawn(function()
+        task.wait(0.5)
+        startFirstQuestion()
+    end)
+end)
